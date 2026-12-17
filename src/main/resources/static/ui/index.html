@@ -1,0 +1,132 @@
+﻿<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>Snip | URL shortener</title>
+<style>
+* { box-sizing: border-box }
+body { margin: 0; background: #f6f7fb; color: #17213c; font: 16px/1.5 system-ui,sans-serif }
+main { width: min(680px,92%); margin: clamp(60px,16vh,180px) auto; text-align: center }
+svg { background: #5142db; border-radius: 18px; padding: 13px; box-shadow: 0 6px 14px #5142db30 }
+h1 { font-size: clamp(36px,7vw,56px); letter-spacing: -.055em; margin: 16px 0 0 }
+p { margin: 4px 0 32px; color: #57637c }
+section { background: white; padding: clamp(20px,5vw,34px); border: 1px solid #e2e6ef; border-radius: 22px; box-shadow: 0 16px 40px #2635620d; text-align: left }
+label,b { display: block; margin-bottom: 8px; font-size: 14px; font-weight: 650 }
+.row { display: flex; gap: 12px; align-items: center }
+input,a { flex: 1; min-width: 0; width: 100%; color: inherit }
+input,button { font: inherit; border-radius: 10px; padding: 14px 18px; border: 1px solid #bcc5d6 }
+button { cursor: pointer; font-weight: 600; background: #5142db; color: white; border-color: transparent }
+button:hover { background: #392bb9 }
+button:disabled { opacity: .65 }
+:focus-visible { outline: 3px solid #9892ff; outline-offset: 2px }
+#result { margin-top: 24px; border-top: 1px solid #e2e6ef; padding-top: 20px }
+a { color: #4131c4; overflow-wrap: anywhere }
+#copy { background: #eeecff; color: #4131c4 }
+#copy:hover { background: #dfdbff }
+#message:not(:empty) { margin-top: 14px; color: #ac2436 }
+@media(max-width:540px) { .row { flex-direction: column; align-items: stretch } }
+</style>
+</head>
+<body>
+<main>
+  <svg width="60" height="60" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+    <path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7L12 5M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7L12 19"/>
+  </svg>
+  <h1>Shorten your URL</h1>
+  <p>Turn a long address into a link that's easy to share.</p>
+  <section>
+    <form novalidate>
+      <label for="url">Long URL</label>
+      <div class="row">
+        <input id="url" type="url" required placeholder="https://example.com/your-long-link" aria-describedby="message">
+        <button type="submit" id="shorten">Shorten URL</button>
+      </div>
+    </form>
+    <div aria-live="polite">
+      <div id="result" hidden>
+        <b>Your short URL</b>
+        <div class="row">
+          <a id="link" target="_blank" rel="noopener noreferrer"></a>
+          <button id="copy">Copy</button>
+        </div>
+      </div>
+    </div>
+    <div id="message" role="alert"></div>
+  </section>
+</main>
+<script>
+const input = document.querySelector('#url');
+const submit = document.querySelector('#shorten');
+const result = document.querySelector('#result');
+const link = document.querySelector('#link');
+const copy = document.querySelector('#copy');
+const message = document.querySelector('#message');
+
+function resetResult() {
+  result.hidden = true;
+  message.textContent = '';
+  copy.textContent = 'Copy';
+};
+
+input.addEventListener('input', resetResult);
+
+document.querySelector('form').onsubmit = async event => {
+  event.preventDefault();
+  if (submit.disabled) return;
+  resetResult();
+  const url = input.value.trim();
+  if (!url) {
+    message.textContent = 'Enter a URL to shorten.';
+    input.focus();
+    return;
+  }
+  if (!input.validity.valid || !/^https?:\/\//i.test(url)) {
+    message.textContent = 'Enter a full URL starting with https:// or http://.';
+    input.focus();
+    return;
+  }
+  submit.disabled = input.readOnly = true;
+  submit.textContent = 'Shortening…';
+  try {
+    const response = await fetch('/api/links', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({url})
+    });
+    if (!response.ok) {
+      const errors = {
+        400: 'Use a valid HTTP or HTTPS URL without credentials, up to 2,048 characters.',
+        429: 'Too many requests. Wait a minute and try again.'
+      };
+      message.textContent = errors[response.status] || 'Unable to shorten this link. Try again later.';
+      return;
+    }
+    const {shortUrl} = await response.json();
+    if (!/^https?:\/\//i.test(shortUrl)) throw new Error();
+    link.href = link.textContent = shortUrl;
+    result.hidden = false;
+  } catch {
+    message.textContent = 'Could not get a short link. Check your connection and try again.';
+  } finally {
+    submit.disabled = input.readOnly = false;
+    submit.textContent = 'Shorten URL';
+  }
+};
+
+copy.onclick = async () => {
+  message.textContent = '';
+  try {
+    await navigator.clipboard.writeText(link.textContent);
+    copy.textContent = 'Copied!';
+    setTimeout(() => { copy.textContent = 'Copy'; }, 2000);
+  } catch {
+    window.getSelection().selectAllChildren(link);
+    message.textContent = 'Clipboard unavailable. Copy the selected link manually.';
+  }
+};
+</script>
+</body>
+</html>
+
