@@ -92,6 +92,37 @@ java -jar target/distributed-url-shortner-service-1.0-SNAPSHOT.jar --app.cache.r
 
 Use a distinct namespace for each database and **change it when resetting H2** to avoid stale mappings if IDs restart. Redis connection and command timeouts default here to 500 ms. Failed cache operations fall back to local memory and can add latency.
 
+## Performance Benchmarks
+
+| k6 benchmark | Scope |
+|---|---|
+| Environment | One local application instance with a warm cache |
+| Workload | Both runs used the same short URL. k6 checked for HTTP 302 without following the redirect. |
+| Rate limit | Temporarily raised from 120 to 1,000,000 requests per minute per client with `--app.requests-per-minute=1000000` |
+
+| Metric | 10 VUs | 100 VUs |
+|---|---:|---:|
+| Duration | 30s | 60s |
+| Total redirects | 117,276 | 229,787 |
+| Throughput | 3,909 req/s | 3,829 req/s |
+| Average latency | 2.33 ms | 24.82 ms |
+| P95 latency | 6 ms | 45.57 ms |
+| Success rate | 100% | 100% |
+| Error rate | 0% | 0% |
+
+| Highlight | Result |
+|---|---|
+| Successful redirects | **347,063** across both tests |
+| Sustained throughput | **Over 3,800 requests/sec** with 100 virtual users |
+| Request failures | **Zero** across both tests |
+
+| Step | Command or instruction |
+|---|---|
+| Prepare | Start the local service with the temporary quota above. Replace `CODE` with an active short code and request the short URL once to warm the cache. |
+| 10 VUs | `k6 run --vus 10 --duration 30s -e SHORT_URL=http://localhost:8080/CODE load/redirect.js` |
+| 100 VUs | `k6 run --vus 100 --duration 60s -e SHORT_URL=http://localhost:8080/CODE load/redirect.js` |
+| Restore quota | Restart the service without the override to restore the default of 120 requests per minute. |
+
 ## Tests and scope
 
 `mvn test` runs JUnit 5 unit tests and Spring MockMvc integration tests with isolated in-memory H2. Mockito simulates Redis operations and failures. No external services are required. See [interview notes](INTERVIEW_NOTES.md) for concurrency, trade-offs and production considerations.
